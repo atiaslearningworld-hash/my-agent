@@ -1,0 +1,51 @@
+name: 1. Daily Generate Teaching Video
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * *" # প্রতিদিন সকাল ১০টা (বাংলাদেশ সময়)
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system packages & Bengali fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libraqm0 libfribidi0 fonts-noto-core fonts-noto-extra fonts-lohit-beng-bengali
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate video & upload Unlisted
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python generate.py
+
+      - name: Save pending video for approval
+        uses: actions/upload-artifact@v4
+        with:
+          name: pending-video
+          path: |
+            final_video.mp4
+            pending_meta.json
+          retention-days: 7
+
+      - name: Update topics.txt
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add topics.txt
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Remove used topic" && git push)
